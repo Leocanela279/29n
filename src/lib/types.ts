@@ -54,8 +54,6 @@ export type ResultsPayload = {
   avances: TurnoutAdvance[];
   history: Snapshot[];
   colors: Record<string, string>;
-  /** true si el Ministerio falló y se sirve el último dato bueno */
-  stale?: boolean;
   error?: string;
 };
 
@@ -69,7 +67,8 @@ export type Poll = {
   /** Fecha de publicación original (ISO) */
   publicado?: string;
   trabajoCampo?: string;
-  url?: string;
+  /** Enlace a la publicación ORIGINAL del medio. Obligatorio: sin fuente no se muestra. */
+  url: string;
   /** Escaños por siglas: número exacto o horquilla [mín, máx] */
   escanos: Record<string, number | [number, number]>;
 };

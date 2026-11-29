@@ -184,6 +184,7 @@ body {
 .seg-btn {
   position: relative;
   z-index: 1;
+  white-space: nowrap;
   height: 1.75rem;
   padding: 0 0.75rem;
   font-size: 13px;

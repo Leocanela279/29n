@@ -13,8 +13,9 @@ export function Card({ title, aside, children, className = "", i = 0, id }: {
   return (
     <section id={id} className={`card enter min-w-0 p-4 sm:p-5 ${className}`} style={{ ["--i" as string]: i }}>
       {(title || aside) && (
-        <header className="mb-3 flex min-h-8 items-center justify-between gap-3 sm:mb-4">
-          {title && <h2 className="min-w-0 truncate text-[13px] font-medium text-muted">{title}</h2>}
+        <header className="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:mb-4">
+          {/* Si no cabe, el control de la derecha baja a otra línea en vez de cortar el título */}
+          {title && <h2 className="max-w-full truncate text-[13px] font-medium text-muted">{title}</h2>}
           {aside}
         </header>
       )}

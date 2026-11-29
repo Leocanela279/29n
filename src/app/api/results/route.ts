@@ -1,15 +1,17 @@
 import type { NextRequest } from "next/server";
-import { demoHistory, fetchInterior, toSnapshot } from "@/lib/interior";
+import { fetchInterior, toSnapshot } from "@/lib/interior";
 import { saveAndLoadHistory } from "@/lib/history";
 import type { ResultsPayload } from "@/lib/types";
 
-// El CDN de Vercel sirve la misma respuesta durante 15 s a todos los usuarios,
-// así el Ministerio recibe como mucho unas pocas peticiones por minuto.
-const CACHE = "public, max-age=0, s-maxage=15, stale-while-revalidate=60";
+/**
+ * Regla del portal: solo se exponen datos oficiales del Ministerio del Interior.
+ * Si el Ministerio no responde, se devuelve un error y la web muestra un mensaje de espera.
+ * Nunca hay datos de reserva, simulados ni estimados.
+ */
 
-// Última respuesta buena por instancia: si el Ministerio falla un momento,
-// seguimos sirviendo el último dato en vez de dejar la página vacía.
-const lastGood: Partial<Record<"live" | "demo", ResultsPayload>> = {};
+// El CDN de Vercel comparte la respuesta oficial 15 s entre todos los usuarios.
+const CACHE = "public, max-age=0, s-maxage=15, stale-while-revalidate=15";
+const DEV = process.env.NODE_ENV !== "production";
 
 async function fetchWithRetry(demo: boolean) {
   try {
@@ -21,21 +23,29 @@ async function fetchWithRetry(demo: boolean) {
 }
 
 export async function GET(req: NextRequest) {
-  const demo = req.nextUrl.searchParams.get("demo") === "1";
-  const key = demo ? "demo" : "live";
+  const params = req.nextUrl.searchParams;
+
+  // Solo en desarrollo: escenarios de prueba y demo con los resultados de 2023. En producción se ignoran.
+  if (DEV) {
+    const fixture = params.get("fixture");
+    if (fixture) {
+      const { applyFixture, FIXTURES } = await import("@/lib/fixtures");
+      if (fixture === "error") return Response.json({ error: "unavailable" }, { status: 503 });
+      if ((FIXTURES as string[]).includes(fixture)) {
+        const base = await fetchInterior(true);
+        return Response.json(applyFixture({ ...base, history: [] }, fixture as never), { headers: { "Cache-Control": "no-store" } });
+      }
+    }
+  }
+  const demo = DEV && params.get("demo") === "1";
+
   try {
     const data = await fetchWithRetry(demo);
-    const snap = toSnapshot(data);
-    const history = demo ? demoHistory(snap) : await saveAndLoadHistory(snap);
+    const history = demo ? [] : await saveAndLoadHistory(toSnapshot(data));
     const body: ResultsPayload = { ...data, history };
-    lastGood[key] = body;
     return Response.json(body, { headers: { "Cache-Control": CACHE } });
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    const prev = lastGood[key];
-    if (prev) {
-      return Response.json({ ...prev, stale: true, error: message }, { headers: { "Cache-Control": "public, s-maxage=5" } });
-    }
-    return Response.json({ error: message }, { status: 502, headers: { "Cache-Control": "public, s-maxage=5" } });
+    console.error("[results] Ministerio no disponible:", e instanceof Error ? e.message : e);
+    return Response.json({ error: "unavailable" }, { status: 503, headers: { "Cache-Control": "public, s-maxage=5" } });
   }
 }

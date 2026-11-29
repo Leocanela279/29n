@@ -117,6 +117,7 @@ export async function fetchInterior(demo: boolean): Promise<Omit<ResultsPayload,
 
   const nationalRaw = pick(scope);
   const national = normalizeScope("ES", "España", nationalRaw, catalog, conv, demo ? undefined : antOf(scope));
+  // 350 es el tamaño legal del Congreso (LOREG art. 162), no un dato estimado
   if (!national.escanosTotales) national.escanosTotales = 350;
 
   const provinces = mapa.map((m) =>
@@ -175,19 +176,4 @@ export function toSnapshot(p: Omit<ResultsPayload, "history">): Snapshot {
     }
   }
   return { envio: p.envio, fecha: p.updatedAt ?? p.fetchedAt, escrutado: p.national.escrutado, seats, pct };
-}
-
-/** Evolución simulada para el modo demo: converge hacia el resultado final. */
-export function demoHistory(final: Snapshot): Snapshot[] {
-  const steps = [5, 12, 20, 30, 42, 55, 68, 80, 90, 97, 100];
-  let seed = 7;
-  const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280) * 2 - 1;
-  return steps.map((escrutado, i) => {
-    const noise = (100 - escrutado) / 100;
-    const seats: Record<string, number> = {};
-    const pct: Record<string, number> = {};
-    for (const [k, v] of Object.entries(final.seats)) seats[k] = Math.max(0, Math.round(v + rand() * 12 * noise));
-    for (const [k, v] of Object.entries(final.pct)) pct[k] = Math.max(0, +(v + rand() * 3 * noise).toFixed(2));
-    return { envio: i + 1, fecha: final.fecha, escrutado, seats, pct };
-  });
 }

@@ -43,14 +43,14 @@ export default function SeatsSummary({
               <>Empate a {leader.escanos} escaños entre {leader.siglas} y {second.siglas}</>
             ) : (
               <>
-                {final ? "Gana" : "Lidera"} {leader.siglas} con {leader.escanos} escaños
+                {final ? "Gana" : "Lidera"} {leader.siglas} con {leader.escanos} {leader.escanos === 1 ? "escaño" : "escaños"}
               </>
             )}
           </p>
           <p className="mt-0.5 text-[13px] text-muted">
             {leader.escanos >= majority
               ? "Mayoría absoluta"
-              : `Sin mayoría absoluta · le faltan ${majority - leader.escanos} para ${majority}`}
+              : `Sin mayoría absoluta · ${majority - leader.escanos === 1 ? "le falta 1" : `le faltan ${majority - leader.escanos}`} para ${majority}`}
             {" · "}
             {final ? "100 % escrutado, resultado provisional" : `${fmtPct(escrutado)} escrutado, puede cambiar`}
           </p>
@@ -105,7 +105,7 @@ export default function SeatsSummary({
               {reaches ? (
                 <span className="text-emerald-600 dark:text-emerald-400">· alcanzan la mayoría absoluta</span>
               ) : (
-                <span className="text-muted">· faltan {majority - sum} para {majority}</span>
+                <span className="text-muted">· {majority - sum === 1 ? "falta 1" : `faltan ${majority - sum}`} para {majority}</span>
               )}
             </p>
           </div>

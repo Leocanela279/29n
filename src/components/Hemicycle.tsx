@@ -65,13 +65,18 @@ export default function Hemicycle({
           ))}
           <line x1={0} y1={R0 - 0.03} x2={0} y2={1.04} stroke="var(--subtle)" strokeWidth={0.005} strokeDasharray="0.015 0.012" />
         </g>
-        <text x={0} y={-0.1} textAnchor="middle" fontSize={0.16} fontWeight={600} letterSpacing={-0.006} fill="var(--fg)" style={{ fontVariantNumeric: "tabular-nums" }}>
+        <text x={0} y={-0.04} textAnchor="middle" fontSize={0.16} fontWeight={600} letterSpacing={-0.006} fill="var(--fg)" style={{ fontVariantNumeric: "tabular-nums" }}>
           {hl ? picked : assigned}
         </text>
-        <text x={0} y={-0.01} textAnchor="middle" fontSize={0.055} fill={hl ? (picked >= majority ? "#16a34a" : "var(--muted)") : "var(--muted)"}>
-          {hl ? (picked >= majority ? "mayoría absoluta" : `faltan ${majority - picked} para ${majority}`) : `de ${total} · mayoría ${majority}`}
-        </text>
       </svg>
+      {/* Subtítulo en HTML: legible a cualquier ancho (dentro del SVG quedaba a ~7 px en móvil) */}
+      <figcaption className={`-mt-1 text-center text-[12px] tabular-nums ${hl && picked >= majority ? "text-emerald-600 dark:text-emerald-400" : "text-muted"}`}>
+        {hl
+          ? picked >= majority
+            ? "Mayoría absoluta"
+            : `${majority - picked === 1 ? "Falta 1" : `Faltan ${majority - picked}`} para ${majority}`
+          : `de ${total} escaños · mayoría ${majority}`}
+      </figcaption>
     </figure>
   );
 }

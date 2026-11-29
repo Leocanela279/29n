@@ -29,11 +29,26 @@ const subscribeUrl = (cb: () => void) => {
     window.removeEventListener("popstate", cb);
   };
 };
-const getMode = (): Mode => (new URLSearchParams(location.search).get("demo") === "1" ? "demo" : "live");
+// La demo solo existe en desarrollo; en producción la web muestra siempre el directo oficial.
+const DEV = process.env.NODE_ENV !== "production";
+const getMode = (): Mode => (DEV && new URLSearchParams(location.search).get("demo") === "1" ? "demo" : "live");
 
+const isSnapshot = (x: unknown): x is Snapshot =>
+  !!x &&
+  typeof x === "object" &&
+  typeof (x as Snapshot).envio === "number" &&
+  typeof (x as Snapshot).escrutado === "number" &&
+  !!(x as Snapshot).seats &&
+  typeof (x as Snapshot).seats === "object" &&
+  !!(x as Snapshot).pct &&
+  typeof (x as Snapshot).pct === "object";
+
+/** Histórico guardado en este navegador (solo instantáneas oficiales ya recibidas). Si está corrupto, se descarta. */
 function readLocalHistory(): Snapshot[] {
   try {
-    return typeof window === "undefined" ? [] : JSON.parse(localStorage.getItem(LS_KEY) ?? "[]");
+    if (typeof window === "undefined") return [];
+    const raw: unknown = JSON.parse(localStorage.getItem(LS_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter(isSnapshot) : [];
   } catch {
     return [];
   }
@@ -41,7 +56,7 @@ function readLocalHistory(): Snapshot[] {
 
 function mergeHistory(a: Snapshot[], b: Snapshot[]) {
   const map = new Map<number, Snapshot>();
-  for (const s of [...a, ...b]) if (s.escrutado > 0) map.set(s.envio, s);
+  for (const s of [...a, ...b]) if (isSnapshot(s) && s.escrutado > 0) map.set(s.envio, s);
   return [...map.values()].sort((x, y) => x.envio - y.envio);
 }
 
@@ -63,12 +78,15 @@ export default function Dashboard() {
 
   const load = useCallback(async (m: Mode, signal?: AbortSignal) => {
     try {
-      const res = await fetch(`/api/results${m === "demo" ? "?demo=1" : ""}`, { signal });
+      const qs = new URLSearchParams();
+      if (m === "demo") qs.set("demo", "1");
+      const fx = new URLSearchParams(location.search).get("fixture"); // escenarios de prueba (solo dev)
+      if (fx) qs.set("fixture", fx);
+      const res = await fetch(`/api/results${qs.size ? `?${qs}` : ""}`, { signal });
       const json = await res.json();
       if (!res.ok || !json.national) throw new Error(json.error ?? `HTTP ${res.status}`);
       setData(json);
-      // stale = el Ministerio falló pero seguimos con el último dato bueno
-      setError(json.stale ? "El Ministerio no responde; mostrando el último dato recibido." : null);
+      setError(null);
       if (m === "live" && json.envio > 0 && json.national.escrutado > 0) {
         const n = json.national;
         const snap: Snapshot = {
@@ -167,8 +185,9 @@ export default function Dashboard() {
                 <span className="hidden sm:inline">Elecciones Generales 2026</span>
               </h1>
               <div className="flex items-center gap-1.5 text-[12px] text-muted">
-                {isLive ? <span className="live-dot" /> : <span className="size-2 rounded-full bg-amber-500" />}
-                {isLive ? <LiveAgo since={data?.fetchedAt} /> : "Demo · datos del 23J"}
+                {/* Verde solo cuando hay conexión con el Ministerio; ámbar mientras conecta o reconecta */}
+                {isLive && data && !error ? <span className="live-dot" /> : <span className="size-2 animate-pulse rounded-full bg-amber-500" />}
+                {!isLive ? "Demo · datos del 23J (solo desarrollo)" : error ? "Reconectando…" : <LiveAgo since={data?.fetchedAt} />}
               </div>
             </div>
           </div>
@@ -181,12 +200,28 @@ export default function Dashboard() {
       </header>
 
       <main className="mx-auto w-full max-w-[1200px] px-[max(1rem,env(safe-area-inset-left))] pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 lg:pb-16">
-        {error && (
-          <div role="status" className="card enter mb-3 flex items-center justify-between gap-3 px-4 py-3 text-[13px]">
-            <span className="text-muted">{data ? error : <>No se pudo cargar: <span className="text-fg">{error}</span></>}</span>
-            <button type="button" className="btn btn-primary h-9 shrink-0 text-[13px]" onClick={() => load(mode)}>
+        {/* Si el Ministerio no responde: mensaje de espera, nunca datos de reserva */}
+        {error && !data && (
+          <div role="status" className="card enter mb-3 flex gap-3 p-4">
+            <span className="mt-1.5 size-2 shrink-0 animate-pulse rounded-full bg-amber-500" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[14px] font-medium">Conectando con el Ministerio del Interior…</p>
+              <p className="mt-0.5 text-[13px] text-muted">
+                Los datos oficiales aparecerán aquí en cuanto estén disponibles. Reintentamos automáticamente.
+              </p>
+            </div>
+            <button type="button" className="btn btn-primary h-9 shrink-0 self-center text-[13px]" onClick={() => load(mode)}>
               Reintentar
             </button>
+          </div>
+        )}
+        {error && data && (
+          <div role="status" className="card enter mb-3 flex items-center gap-3 px-4 py-3">
+            <span className="size-2 shrink-0 animate-pulse rounded-full bg-amber-500" />
+            <p className="min-w-0 flex-1 text-[13px] text-muted">
+              Reconectando con el Ministerio… Lo que ves son los últimos datos oficiales recibidos
+              {data.updatedAt && data.envio ? ` (envío nº ${data.envio}, ${fmtTime(data.updatedAt)})` : ""}.
+            </p>
           </div>
         )}
 
@@ -196,7 +231,7 @@ export default function Dashboard() {
             <div>
               <p className="text-[14px] font-medium">Esperando el primer avance del escrutinio</p>
               <p className="mt-0.5 text-[13px] text-muted">
-                Los colegios cierran a las 20:00 y el Ministerio empieza a publicar resultados hacia las 21:00. No hace falta recargar: la página se actualiza sola.
+                El Ministerio publica el escrutinio tras el cierre de los colegios. No hace falta recargar: la página se actualiza sola en cuanto llegue el primer dato oficial.
               </p>
             </div>
           </div>
@@ -235,12 +270,12 @@ export default function Dashboard() {
             label="Último envío"
             value={
               data ? (
-                <Num value={`${data.envio}-${data.mode}`}>{data.mode === "demo" ? "23J" : data.envio ? fmtTime(data.updatedAt) : "—"}</Num>
+                <Num value={`${data.envio}-${data.mode}`}>{data.mode === "demo" ? "23J" : data.envio && data.updatedAt ? fmtTime(data.updatedAt) : "—"}</Num>
               ) : (
                 <Sk w={96} />
               )
             }
-            sub={data ? (data.mode === "demo" ? "Resultados de julio de 2023" : data.envio ? `Envío nº ${data.envio}` : "Aún sin escrutinio") : undefined}
+            sub={data ? (data.mode === "demo" ? "Resultados de julio de 2023" : data.envio ? `Envío nº ${data.envio}` : n && n.escrutado > 0 ? "Escrutinio en curso" : "Aún sin escrutinio") : undefined}
           />
         </section>
 
@@ -313,14 +348,36 @@ export default function Dashboard() {
             }
           >
             {data ? <SpainMap provinces={data.provinces} selected={selected} onSelect={setSelected} mode={mapMode} /> : <Sk h={280} />}
-            <div className="mt-2 flex min-h-8 items-center justify-between gap-2">
-              <span className="text-[12px] text-subtle">{selected ? "" : "Toca una provincia para ver su detalle"}</span>
-              {selected && (
-                <button type="button" className="btn btn-secondary h-8 px-3 text-[12px]" onClick={() => setSelected(null)}>
-                  Ver España
-                </button>
-              )}
-            </div>
+            {/* Selector nativo: alternativa al mapa (Ceuta y Melilla son diminutas, y sirve con teclado) */}
+            {data && (
+              <div className="mt-3 flex items-center gap-2">
+                <label className="relative min-w-0 flex-1">
+                  <span className="sr-only">Elegir provincia</span>
+                  <select
+                    value={selected ?? ""}
+                    onChange={(e) => setSelected(e.target.value || null)}
+                    className="h-10 w-full appearance-none rounded-[10px] bg-card pr-9 pl-3 text-[16px] shadow-[0_0_0_1px_var(--line-strong)] outline-none focus-visible:shadow-[0_0_0_2px_var(--fg)] sm:text-[14px]"
+                  >
+                    <option value="">Toda España</option>
+                    {[...data.provinces]
+                      .sort((a, b) => a.name.localeCompare(b.name, "es"))
+                      .map((p) => (
+                        <option key={p.code} value={p.code}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </select>
+                  <svg className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </label>
+                {selected && (
+                  <button type="button" className="btn btn-secondary h-10 shrink-0 px-3 text-[13px]" onClick={() => setSelected(null)}>
+                    Ver España
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Móvil: resumen de la provincia tocada justo debajo del mapa */}
             {selectedScope && (
@@ -395,7 +452,6 @@ export default function Dashboard() {
             }
           >
             {data ? <EvolutionChart history={history_} colors={data.colors} metric={metric} /> : <Sk h={240} />}
-            {data?.mode === "demo" && <p className="mt-2 text-[12px] text-subtle">En modo demo la evolución es simulada a partir del resultado final.</p>}
           </Card>
 
           {/* Sondeos */}
