@@ -49,7 +49,7 @@ export default function Hemicycle({ parties, total = 350 }: { parties: PartyResu
         <text x={0} y={-0.1} textAnchor="middle" fontSize={0.16} fontWeight={600} letterSpacing={-0.006} fill="var(--fg)" style={{ fontVariantNumeric: "tabular-nums" }}>
           {assigned}
         </text>
-        <text x={0} y={-0.01} textAnchor="middle" fontSize={0.045} fill="var(--muted)">
+        <text x={0} y={-0.01} textAnchor="middle" fontSize={0.055} fill="var(--muted)">
           de {total} · mayoría {majority}
         </text>
       </svg>

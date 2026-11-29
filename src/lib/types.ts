@@ -52,5 +52,22 @@ export type ResultsPayload = {
   avances: TurnoutAdvance[];
   history: Snapshot[];
   colors: Record<string, string>;
+  /** true si el Ministerio falló y se sirve el último dato bueno */
+  stale?: boolean;
   error?: string;
+};
+
+export type Poll = {
+  id: string;
+  /** Medio que publica (p. ej. "Diario AS", "RTVE") */
+  medio: string;
+  /** Empresa demoscópica (p. ej. "GAD3", "40dB") */
+  empresa: string;
+  tipo: "pie-de-urna" | "preelectoral";
+  /** Fecha de publicación original (ISO) */
+  publicado?: string;
+  trabajoCampo?: string;
+  url?: string;
+  /** Escaños por siglas: número exacto o horquilla [mín, máx] */
+  escanos: Record<string, number | [number, number]>;
 };

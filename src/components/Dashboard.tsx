@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import type { ResultsPayload, Snapshot } from "@/lib/types";
 import { fmtInt, fmtPct, fmtTime } from "@/lib/format";
 import Hemicycle from "./Hemicycle";
+import Polls from "./Polls";
+import BottomNav from "./BottomNav";
 import PartyBars from "./PartyBars";
 import SpainMap from "./SpainMap";
 import EvolutionChart from "./EvolutionChart";
@@ -52,9 +54,10 @@ export default function Dashboard() {
     try {
       const res = await fetch(`/api/results${m === "demo" ? "?demo=1" : ""}`, { signal });
       const json = await res.json();
-      if (!res.ok || json.error) throw new Error(json.error ?? `HTTP ${res.status}`);
+      if (!res.ok || !json.national) throw new Error(json.error ?? `HTTP ${res.status}`);
       setData(json);
-      setError(null);
+      // stale = el Ministerio falló pero seguimos con el último dato bueno
+      setError(json.stale ? "El Ministerio no responde; mostrando el último dato recibido." : null);
       if (m === "live" && json.envio > 0 && json.national.escrutado > 0) {
         const n = json.national;
         const snap: Snapshot = {
@@ -130,24 +133,31 @@ export default function Dashboard() {
   const n = data?.national;
   const turnout = data?.avances.at(-1);
   const isLive = mode === "live";
+  const waiting = isLive && data && n && n.escrutado === 0;
+  const selectedScope = selected ? data?.provinces.find((p) => p.code === selected) : undefined;
+
+  const scrollTo = (id: string) => {
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  };
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-4 pb-16 sm:px-6">
-      {/* Header */}
-      <header className="sticky top-0 z-20 -mx-4 mb-6 border-b border-line bg-[color-mix(in_oklab,var(--bg)_82%,transparent)] px-4 backdrop-blur-md sm:-mx-6 sm:px-6">
-        <div className="flex h-14 items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="grid size-7 shrink-0 place-items-center rounded-[8px] bg-fg text-[11px] font-bold tracking-tight text-bg">29N</div>
-            <div className="min-w-0">
+    <div className="min-h-dvh">
+      {/* Header: respeta el notch con safe-area */}
+      <header className="sticky top-0 z-30 border-b border-line bg-[color-mix(in_oklab,var(--bg)_80%,transparent)] pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-3 px-[max(1rem,env(safe-area-inset-left))] sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-fg text-[11px] font-bold tracking-tight text-bg">29N</div>
+            <div className="min-w-0 leading-tight">
               <h1 className="truncate text-[15px] font-semibold tracking-tight">
                 <span className="sm:hidden">Generales 2026</span>
                 <span className="hidden sm:inline">Elecciones Generales 2026</span>
               </h1>
+              <div className="flex items-center gap-1.5 text-[12px] text-muted">
+                {isLive ? <span className="live-dot" /> : <span className="size-2 rounded-full bg-amber-500" />}
+                {isLive ? <LiveAgo since={data?.fetchedAt} /> : "Demo · datos del 23J"}
+              </div>
             </div>
-            <span className="hidden items-center gap-1.5 rounded-full px-2 py-0.5 text-[12px] font-medium text-muted shadow-[0_0_0_1px_var(--line)] sm:inline-flex">
-              {isLive ? <span className="live-dot" /> : <span className="size-2 rounded-full bg-amber-500" />}
-              {isLive ? "En directo" : "Demo · 23J 2023"}
-            </span>
           </div>
           <Segmented
             label="Fuente de datos"
@@ -161,135 +171,228 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {error && (
-        <div className="card enter mb-4 flex items-center justify-between gap-3 px-4 py-3 text-sm">
-          <span className="text-muted">
-            No se pudo actualizar: <span className="text-fg">{error}</span>
-          </span>
-          <button type="button" className="btn btn-primary h-8 text-[13px]" onClick={() => load(mode)}>
-            Reintentar
-          </button>
-        </div>
-      )}
-
-      {/* KPIs */}
-      <section className="card enter mb-4 grid grid-cols-2 gap-x-6 gap-y-5 p-4 sm:p-5 md:grid-cols-4">
-        <Stat label="Escrutado" value={n ? <Num value={n.escrutado}>{fmtPct(n.escrutado)}</Num> : <Sk w={96} />}>
-          <div className="mt-2 h-1 overflow-hidden rounded-full bg-track">
-            <div className="bar-fill h-full w-full rounded-full bg-fg" style={{ transform: `scaleX(${(n?.escrutado ?? 0) / 100})` }} />
+      <main className="mx-auto w-full max-w-[1200px] px-[max(1rem,env(safe-area-inset-left))] pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 lg:pb-16">
+        {error && (
+          <div role="status" className="card enter mb-3 flex items-center justify-between gap-3 px-4 py-3 text-[13px]">
+            <span className="text-muted">{data ? error : <>No se pudo cargar: <span className="text-fg">{error}</span></>}</span>
+            <button type="button" className="btn btn-primary h-9 shrink-0 text-[13px]" onClick={() => load(mode)}>
+              Reintentar
+            </button>
           </div>
-        </Stat>
-        <Stat
-          label="Participación"
-          value={
-            n ? (
-              <Num value={n.participacion || turnout?.participacion || 0}>
-                {fmtPct(n.participacion || turnout?.participacion || 0)}
-              </Num>
-            ) : (
-              <Sk w={96} />
-            )
-          }
-          sub={
-            n && !n.participacion && turnout
-              ? `Avance de las ${turnout.hora}${turnout.participacionAnt ? ` · 23J: ${fmtPct(turnout.participacionAnt)}` : ""}`
-              : n?.participacionAnt
-                ? `23J: ${fmtPct(n.participacionAnt)}`
-                : undefined
-          }
-        />
-        <Stat label="Votos escrutados" value={n ? <Num value={n.votosTotales}>{fmtInt(n.votosTotales)}</Num> : <Sk w={120} />} sub={n ? `Blancos ${fmtInt(n.votosBlancos)} · Nulos ${fmtInt(n.votosNulos)}` : undefined} />
-        <Stat
-          label="Última actualización"
-          value={data ? <Num value={data.fetchedAt}>{data.mode === "demo" ? "23J" : fmtTime(data.updatedAt && data.envio ? data.updatedAt : data.fetchedAt)}</Num> : <Sk w={96} />}
-          sub={data ? (data.mode === "demo" ? "Resultados de julio de 2023" : data.envio ? `Envío nº ${data.envio}` : "Esperando el primer envío") : undefined}
-        />
-      </section>
+        )}
 
-      <div className="grid gap-4 lg:grid-cols-12">
-        {/* Hemiciclo */}
-        <Card title="Congreso de los Diputados" className="lg:col-span-7" i={1}>
-          {n ? <Hemicycle parties={n.parties} total={n.escanosTotales || 350} /> : <Sk h={280} />}
-          {n && (
-            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5">
-              {n.parties
-                .filter((p) => p.escanos > 0)
-                .map((p) => (
-                  <span key={p.code} className="inline-flex items-center gap-1.5 text-[12px] text-muted">
-                    <span className="size-2 rounded-full" style={{ background: p.color }} />
-                    {p.siglas} <span className="font-medium tabular-nums text-fg">{p.escanos}</span>
-                  </span>
-                ))}
+        {waiting && (
+          <div className="card enter mb-3 flex gap-3 p-4">
+            <span className="live-dot mt-1.5 shrink-0" />
+            <div>
+              <p className="text-[14px] font-medium">Esperando el primer avance del escrutinio</p>
+              <p className="mt-0.5 text-[13px] text-muted">
+                Los colegios cierran a las 20:00 y el Ministerio empieza a publicar resultados hacia las 21:00. No hace falta recargar: la página se actualiza sola.
+              </p>
             </div>
-          )}
-        </Card>
+          </div>
+        )}
 
-        {/* Resultados del ámbito seleccionado */}
-        <Card
-          className="order-3 lg:order-none lg:col-span-5 lg:row-span-2 lg:sticky lg:top-20 lg:self-start"
-          i={2}
-          title={
-            <span className="flex items-center gap-1.5">
-              <button type="button" onClick={() => setSelected(null)} className={selected ? "text-muted transition-colors hover:text-fg" : "text-fg"}>
-                España
-              </button>
-              {selected && scope && (
-                <>
-                  <span className="text-subtle">/</span>
-                  <span className="text-fg">{scope.name}</span>
-                </>
-              )}
-            </span>
-          }
-          aside={
-            scope && selected ? (
-              <span className="text-[12px] tabular-nums text-muted">
-                {scope.escanosTotales} esc. · {fmtPct(scope.escrutado)} escrutado
+        {/* KPIs */}
+        <section id="resumen" className="card enter mb-3 grid scroll-mt-20 grid-cols-2 gap-x-4 gap-y-5 p-4 sm:mb-4 sm:p-5 md:grid-cols-4">
+          <Stat label="Escrutado" value={n ? <Num value={n.escrutado}>{fmtPct(n.escrutado)}</Num> : <Sk w={96} />}>
+            <div className="mt-2 h-1 overflow-hidden rounded-full bg-track">
+              <div className="bar-fill h-full w-full rounded-full bg-fg" style={{ transform: `scaleX(${(n?.escrutado ?? 0) / 100})` }} />
+            </div>
+          </Stat>
+          <Stat
+            label="Participación"
+            value={
+              n ? (
+                <Num value={n.participacion || turnout?.participacion || 0}>{fmtPct(n.participacion || turnout?.participacion || 0)}</Num>
+              ) : (
+                <Sk w={96} />
+              )
+            }
+            sub={
+              n && !n.participacion && turnout
+                ? `Avance ${turnout.hora}${turnout.participacionAnt ? ` · 23J ${fmtPct(turnout.participacionAnt)}` : ""}`
+                : n?.participacionAnt
+                  ? `23J ${fmtPct(n.participacionAnt)}`
+                  : undefined
+            }
+          />
+          <Stat
+            label="Votos escrutados"
+            value={n ? <Num value={n.votosTotales}>{fmtInt(n.votosTotales)}</Num> : <Sk w={110} />}
+            sub={n ? `Blancos ${fmtInt(n.votosBlancos)} · Nulos ${fmtInt(n.votosNulos)}` : undefined}
+          />
+          <Stat
+            label="Último envío"
+            value={
+              data ? (
+                <Num value={`${data.envio}-${data.mode}`}>{data.mode === "demo" ? "23J" : data.envio ? fmtTime(data.updatedAt) : "—"}</Num>
+              ) : (
+                <Sk w={96} />
+              )
+            }
+            sub={data ? (data.mode === "demo" ? "Resultados de julio de 2023" : data.envio ? `Envío nº ${data.envio}` : "Aún sin escrutinio") : undefined}
+          />
+        </section>
+
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-12">
+          {/* Hemiciclo */}
+          <Card title="Congreso de los Diputados" className="lg:col-span-7" i={1}>
+            {n ? <Hemicycle parties={n.parties} total={n.escanosTotales || 350} /> : <Sk h={200} />}
+            {n && n.parties.some((p) => p.escanos > 0) && (
+              <div className="mt-3 flex flex-wrap gap-x-3.5 gap-y-1.5">
+                {n.parties
+                  .filter((p) => p.escanos > 0)
+                  .map((p) => (
+                    <span key={p.code} className="inline-flex items-center gap-1.5 text-[12px] text-muted">
+                      <span className="size-2 rounded-full" style={{ background: p.color }} />
+                      {p.siglas} <span className="font-medium tabular-nums text-fg">{p.escanos}</span>
+                    </span>
+                  ))}
+              </div>
+            )}
+          </Card>
+
+          {/* Resultados del ámbito seleccionado */}
+          <Card
+            className="scroll-mt-20 lg:sticky lg:top-20 lg:col-span-5 lg:row-span-2 lg:self-start"
+            i={2}
+            id="partidos"
+            title={
+              <span className="flex items-center gap-1.5">
+                <button type="button" onClick={() => setSelected(null)} className={`-my-2 py-2 ${selected ? "text-muted transition-colors hover:text-fg" : "text-fg"}`}>
+                  España
+                </button>
+                {selected && scope && (
+                  <>
+                    <span className="text-subtle">/</span>
+                    <span className="truncate text-fg">{scope.name}</span>
+                  </>
+                )}
               </span>
-            ) : null
-          }
-        >
-          {scope ? <PartyBars key={scope.code} parties={scope.parties} showDelta={data?.mode === "live"} /> : <Sk h={420} />}
-        </Card>
+            }
+            aside={
+              scope && selected ? (
+                <span className="shrink-0 text-[12px] tabular-nums text-muted">
+                  {scope.escanosTotales} esc. · {fmtPct(scope.escrutado)}
+                </span>
+              ) : null
+            }
+          >
+            {scope ? <PartyBars key={scope.code} parties={scope.parties} showDelta={data?.mode === "live"} /> : <Sk h={360} />}
+          </Card>
 
-        {/* Mapa */}
-        <Card
-          title="Ganador por provincia"
-          className="order-2 lg:order-none lg:col-span-7"
-          i={3}
-          aside={selected ? <button type="button" className="btn btn-secondary h-7 px-2.5 text-[12px]" onClick={() => setSelected(null)}>Ver España</button> : <span className="text-[12px] text-subtle">Toca una provincia</span>}
-        >
-          {data ? <SpainMap provinces={data.provinces} selected={selected} onSelect={setSelected} /> : <Sk h={360} />}
-        </Card>
+          {/* Mapa */}
+          <Card
+            id="mapa"
+            title="Ganador por provincia"
+            className="scroll-mt-20 lg:col-span-7"
+            i={3}
+            aside={
+              selected ? (
+                <button type="button" className="btn btn-secondary h-8 px-3 text-[12px]" onClick={() => setSelected(null)}>
+                  Ver España
+                </button>
+              ) : (
+                <span className="text-[12px] text-subtle">Toca una provincia</span>
+              )
+            }
+          >
+            {data ? <SpainMap provinces={data.provinces} selected={selected} onSelect={setSelected} /> : <Sk h={280} />}
 
-        {/* Evolución */}
-        <Card
-          title="Evolución del escrutinio"
-          className="order-4 lg:order-none lg:col-span-12"
-          i={4}
-          aside={
-            <Segmented
-              label="Métrica"
-              value={metric}
-              onChange={setMetric}
-              options={[
-                { value: "seats", label: "Escaños" },
-                { value: "pct", label: "% votos" },
-              ]}
-            />
-          }
-        >
-          {data ? <EvolutionChart history={history_} colors={data.colors} metric={metric} /> : <Sk h={288} />}
-          {data?.mode === "demo" && <p className="mt-2 text-[12px] text-subtle">En modo demo la evolución es simulada a partir del resultado final.</p>}
-        </Card>
-      </div>
+            {/* Móvil: resumen de la provincia tocada justo debajo del mapa */}
+            {selectedScope && (
+              <div key={selectedScope.code} className="enter mt-3 rounded-xl bg-track p-3 lg:hidden">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[15px] font-semibold">{selectedScope.name}</span>
+                  <span className="text-[12px] tabular-nums text-muted">
+                    {selectedScope.escanosTotales} esc. · {fmtPct(selectedScope.escrutado)} escrutado
+                  </span>
+                </div>
+                {selectedScope.parties.some((p) => p.votos > 0) ? (
+                  <ul className="mt-2 grid grid-cols-2 gap-1.5">
+                    {selectedScope.parties
+                      .filter((p) => p.votos > 0)
+                      .slice(0, 6)
+                      .map((p) => (
+                        <li key={p.code} className="flex items-center justify-between gap-2 rounded-lg bg-card px-2.5 py-2 shadow-[0_0_0_1px_var(--line)]">
+                          <span className="flex min-w-0 items-center gap-1.5 text-[13px]">
+                            <span className="size-2 shrink-0 rounded-full" style={{ background: p.color }} />
+                            <span className="truncate">{p.siglas}</span>
+                          </span>
+                          <span className="text-[13px] font-semibold tabular-nums">{p.escanos}</span>
+                        </li>
+                      ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-[13px] text-muted">Aún no hay votos escrutados.</p>
+                )}
+                <button type="button" className="btn btn-secondary mt-2.5 h-10 w-full text-[13px]" onClick={() => scrollTo("partidos")}>
+                  Ver todos los resultados
+                </button>
+              </div>
+            )}
+          </Card>
 
-      <footer className="mt-10 flex flex-col gap-1 text-[12px] text-subtle sm:flex-row sm:justify-between">
-        <span>Fuente: {data?.source ?? "Ministerio del Interior"}. Datos provisionales, sin validez jurídica.</span>
-        <span>Se actualiza cada {POLL_MS / 1000} s</span>
-      </footer>
+          {/* Evolución */}
+          <Card
+            id="evolucion"
+            title="Evolución del escrutinio"
+            className="scroll-mt-20 lg:col-span-7"
+            i={4}
+            aside={
+              <Segmented
+                label="Métrica"
+                value={metric}
+                onChange={setMetric}
+                options={[
+                  { value: "seats", label: "Escaños" },
+                  { value: "pct", label: "% votos" },
+                ]}
+              />
+            }
+          >
+            {data ? <EvolutionChart history={history_} colors={data.colors} metric={metric} /> : <Sk h={240} />}
+            {data?.mode === "demo" && <p className="mt-2 text-[12px] text-subtle">En modo demo la evolución es simulada a partir del resultado final.</p>}
+          </Card>
+
+          {/* Sondeos */}
+          <Card id="sondeos" title="Sondeos y encuestas" className="scroll-mt-20 lg:col-span-5" i={5}>
+            <Polls colors={data?.colors ?? {}} official={data?.mode === "live" ? n : undefined} />
+          </Card>
+        </div>
+
+        <footer className="mt-8 flex flex-col gap-1 text-[12px] text-subtle sm:flex-row sm:justify-between">
+          <span>Fuente: Ministerio del Interior, resultados provisionales. Sin validez jurídica.</span>
+          <span>Se actualiza cada {POLL_MS / 1000} s</span>
+        </footer>
+      </main>
+
+      <BottomNav
+        items={[
+          { id: "resumen", label: "Resumen" },
+          { id: "mapa", label: "Mapa" },
+          { id: "evolucion", label: "Evolución" },
+          { id: "sondeos", label: "Sondeos" },
+        ]}
+        onGo={scrollTo}
+      />
     </div>
   );
+}
+
+/** "Actualizado hace 12 s": deja claro que la página sigue viva. */
+function LiveAgo({ since }: { since?: string }) {
+  // La hora se lee solo en el cliente (en un intervalo), nunca durante el render/prerender.
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  if (!since) return <>Conectando…</>;
+  if (now === null) return <>En directo</>;
+  const s = Math.max(0, Math.round((now - Date.parse(since)) / 1000));
+  return <span className="tabular-nums">En directo · hace {s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`}</span>;
 }
 
 function Sk({ w, h = 28 }: { w?: number; h?: number }) {

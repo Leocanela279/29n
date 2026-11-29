@@ -60,9 +60,10 @@ export default function SpainMap({
               fillOpacity={selected && !isSel ? 0.45 : 1}
               stroke={isSel ? "var(--fg)" : "var(--bg)"}
               strokeWidth={isSel ? 2 : 0.7}
-              className="cursor-pointer transition-[fill-opacity] duration-150"
-              onMouseEnter={() => setHover(f.id)}
-              onMouseLeave={() => setHover(null)}
+              className="cursor-pointer transition-[fill-opacity,fill] duration-200"
+              // El tooltip solo con ratón: en táctil el "hover" se quedaría pegado tras el tap.
+              onPointerEnter={(e) => e.pointerType === "mouse" && setHover(f.id)}
+              onPointerLeave={() => setHover(null)}
               onClick={() => onSelect(isSel ? null : f.id)}
             >
               <title>{f.properties.name}</title>

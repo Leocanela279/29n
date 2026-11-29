@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 
-export function Card({ title, aside, children, className = "", i = 0 }: {
+export function Card({ title, aside, children, className = "", i = 0, id }: {
+  id?: string;
   title?: ReactNode;
   aside?: ReactNode;
   children: ReactNode;
@@ -10,10 +11,10 @@ export function Card({ title, aside, children, className = "", i = 0 }: {
   i?: number;
 }) {
   return (
-    <section className={`card enter p-4 sm:p-5 ${className}`} style={{ ["--i" as string]: i }}>
+    <section id={id} className={`card enter min-w-0 p-4 sm:p-5 ${className}`} style={{ ["--i" as string]: i }}>
       {(title || aside) && (
-        <header className="mb-4 flex min-h-7 items-center justify-between gap-3">
-          {title && <h2 className="text-[13px] font-medium text-muted">{title}</h2>}
+        <header className="mb-3 flex min-h-8 items-center justify-between gap-3 sm:mb-4">
+          {title && <h2 className="min-w-0 truncate text-[13px] font-medium text-muted">{title}</h2>}
           {aside}
         </header>
       )}

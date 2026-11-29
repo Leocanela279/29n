@@ -295,3 +295,40 @@ body {
     }
   }
 }
+
+/* ---------- Mobile baseline ---------- */
+button,
+a,
+[role="button"] {
+  touch-action: manipulation; /* sin retardo de 300 ms en el tap */
+}
+button,
+[role="button"],
+.seg-btn,
+.tab-btn {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+input,
+textarea,
+select {
+  font-size: 16px; /* evita el zoom de iOS al enfocar */
+}
+
+.tab-btn {
+  transition:
+    color 150ms ease,
+    transform 120ms var(--ease-out);
+}
+.tab-btn:active {
+  transform: scale(0.94);
+}
+
+/* Objetivos táctiles de al menos ~36-44 px en pantallas táctiles */
+@media (pointer: coarse) {
+  .seg-btn {
+    height: 2.25rem;
+    padding: 0 0.875rem;
+  }
+}

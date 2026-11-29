@@ -14,7 +14,7 @@ export default function EvolutionChart({
 }) {
   if (history.length < 2) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-[var(--line)] p-6 text-center text-sm text-[var(--muted)]">
+      <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-[var(--line)] p-6 text-center text-sm text-[var(--muted)]">
         La evolución aparecerá en cuanto haya al menos dos actualizaciones del escrutinio.
       </div>
     );
@@ -26,7 +26,8 @@ export default function EvolutionChart({
   const data = history.map((h) => ({ escrutado: +h.escrutado.toFixed(1), ...h[metric] }));
 
   return (
-    <div className="h-72 w-full">
+    <div>
+    <div className="h-60 w-full sm:h-72">
       <ResponsiveContainer>
         <LineChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: -12 }}>
           <CartesianGrid stroke="var(--line)" vertical={false} />
@@ -50,6 +51,15 @@ export default function EvolutionChart({
           ))}
         </LineChart>
       </ResponsiveContainer>
+    </div>
+      <div className="mt-2 flex flex-wrap gap-x-3.5 gap-y-1.5">
+        {keys.map((k) => (
+          <span key={k} className="inline-flex items-center gap-1.5 text-[12px] text-muted">
+            <span className="h-0.5 w-3 rounded-full" style={{ background: colors[k] ?? "#888" }} />
+            {k} <span className="font-medium tabular-nums text-fg">{metric === "pct" ? `${last[k].toFixed(1)} %` : last[k]}</span>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
