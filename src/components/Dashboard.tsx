@@ -5,6 +5,7 @@ import type { ResultsPayload, Snapshot } from "@/lib/types";
 import { fmtInt, fmtPct, fmtTime } from "@/lib/format";
 import Hemicycle from "./Hemicycle";
 import Polls from "./Polls";
+import SeatsSummary from "./SeatsSummary";
 import BottomNav from "./BottomNav";
 import PartyBars from "./PartyBars";
 import SpainMap from "./SpainMap";
@@ -48,6 +49,14 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [metric, setMetric] = useState<"seats" | "pct">("seats");
+  const [pact, setPact] = useState<Set<string>>(() => new Set());
+  const togglePact = (code: string) =>
+    setPact((prev) => {
+      const next = new Set(prev);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
+      return next;
+    });
   const [localHistory, setLocalHistory] = useState<Snapshot[]>(readLocalHistory);
 
   const load = useCallback(async (m: Mode, signal?: AbortSignal) => {
@@ -113,6 +122,7 @@ export default function Dashboard() {
     if (m === mode) return;
     setData(null);
     setSelected(null);
+    setPact(new Set());
     const url = new URL(location.href);
     if (m === "demo") url.searchParams.set("demo", "1");
     else url.searchParams.delete("demo");
@@ -238,18 +248,16 @@ export default function Dashboard() {
         <div className="grid gap-3 sm:gap-4 lg:grid-cols-12">
           {/* Hemiciclo */}
           <Card title="Congreso de los Diputados" className="lg:col-span-7" i={1}>
-            {n ? <Hemicycle parties={n.parties} total={n.escanosTotales || 350} /> : <Sk h={200} />}
-            {n && n.parties.some((p) => p.escanos > 0) && (
-              <div className="mt-3 flex flex-wrap gap-x-3.5 gap-y-1.5">
-                {n.parties
-                  .filter((p) => p.escanos > 0)
-                  .map((p) => (
-                    <span key={p.code} className="inline-flex items-center gap-1.5 text-[12px] text-muted">
-                      <span className="size-2 rounded-full" style={{ background: p.color }} />
-                      {p.siglas} <span className="font-medium tabular-nums text-fg">{p.escanos}</span>
-                    </span>
-                  ))}
-              </div>
+            {n ? <Hemicycle parties={n.parties} total={n.escanosTotales || 350} highlight={pact} /> : <Sk h={200} />}
+            {n && (
+              <SeatsSummary
+                parties={n.parties}
+                escrutado={n.escrutado}
+                total={n.escanosTotales || 350}
+                selected={pact}
+                onToggle={togglePact}
+                onClear={() => setPact(new Set())}
+              />
             )}
           </Card>
 

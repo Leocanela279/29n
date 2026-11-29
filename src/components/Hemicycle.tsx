@@ -23,18 +23,29 @@ function seatPositions(total: number) {
   return seats.sort((p, q) => q.a - p.a);
 }
 
-export default function Hemicycle({ parties, total = 350 }: { parties: PartyResult[]; total?: number }) {
+export default function Hemicycle({
+  parties,
+  total = 350,
+  highlight,
+}: {
+  parties: PartyResult[];
+  total?: number;
+  /** Códigos de partido resaltados (calculadora de pactos); el resto se atenúa */
+  highlight?: Set<string>;
+}) {
   const seats = useMemo(() => seatPositions(total), [total]);
   const majority = Math.floor(total / 2) + 1;
 
   const fill = useMemo(() => {
     const ordered = parties.filter((p) => p.escanos > 0).sort((a, b) => ideologyRank(a.siglas) - ideologyRank(b.siglas));
-    const colors: string[] = [];
-    for (const p of ordered) for (let i = 0; i < p.escanos; i++) colors.push(p.color);
-    return colors;
+    const out: { color: string; code: string }[] = [];
+    for (const p of ordered) for (let i = 0; i < p.escanos; i++) out.push({ color: p.color, code: p.code });
+    return out;
   }, [parties]);
 
   const assigned = fill.length;
+  const hl = highlight && highlight.size > 0 ? highlight : null;
+  const picked = hl ? fill.filter((f) => hl.has(f.code)).length : 0;
   const dot = ((1 - R0) / (ROWS - 1)) * 0.4;
 
   return (
@@ -42,15 +53,23 @@ export default function Hemicycle({ parties, total = 350 }: { parties: PartyResu
       <svg viewBox="-1.05 -1.05 2.1 1.12" className="w-full" role="img" aria-label={`Hemiciclo: ${assigned} de ${total} escaños asignados`}>
         <g transform="scale(1,-1)">
           {seats.map((s, i) => (
-            <circle key={i} cx={s.x} cy={s.y} r={dot} fill={fill[i] ?? "var(--seat-empty)"} style={{ transition: "fill 300ms ease" }} />
+            <circle
+              key={i}
+              cx={s.x}
+              cy={s.y}
+              r={dot}
+              fill={fill[i]?.color ?? "var(--seat-empty)"}
+              opacity={hl && fill[i] && !hl.has(fill[i].code) ? 0.16 : 1}
+              style={{ transition: "fill 300ms ease, opacity 200ms ease" }}
+            />
           ))}
           <line x1={0} y1={R0 - 0.03} x2={0} y2={1.04} stroke="var(--subtle)" strokeWidth={0.005} strokeDasharray="0.015 0.012" />
         </g>
         <text x={0} y={-0.1} textAnchor="middle" fontSize={0.16} fontWeight={600} letterSpacing={-0.006} fill="var(--fg)" style={{ fontVariantNumeric: "tabular-nums" }}>
-          {assigned}
+          {hl ? picked : assigned}
         </text>
-        <text x={0} y={-0.01} textAnchor="middle" fontSize={0.055} fill="var(--muted)">
-          de {total} · mayoría {majority}
+        <text x={0} y={-0.01} textAnchor="middle" fontSize={0.055} fill={hl ? (picked >= majority ? "#16a34a" : "var(--muted)") : "var(--muted)"}>
+          {hl ? (picked >= majority ? "mayoría absoluta" : `faltan ${majority - picked} para ${majority}`) : `de ${total} · mayoría ${majority}`}
         </text>
       </svg>
     </figure>
