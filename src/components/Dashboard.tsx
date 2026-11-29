@@ -437,7 +437,7 @@ export default function Dashboard() {
           <Card
             id="evolucion"
             title="Evolución del escrutinio"
-            className="scroll-mt-20 lg:col-span-7"
+            className="scroll-mt-20 lg:col-span-12"
             i={5}
             aside={
               <Segmented
@@ -455,7 +455,7 @@ export default function Dashboard() {
           </Card>
 
           {/* Sondeos */}
-          <Card id="sondeos" title="Sondeos y encuestas" className="scroll-mt-20 lg:col-span-5" i={6}>
+          <Card id="sondeos" title="Sondeos y encuestas" className="scroll-mt-20 lg:col-span-12" i={6}>
             <Polls colors={data?.colors ?? {}} official={data?.mode === "live" ? n : undefined} />
           </Card>
         </div>

@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import type { Poll, ScopeResult } from "@/lib/types";
 import { ideologyRank } from "@/lib/format";
+import type { CisStudy } from "@/data/cis";
+import CisComparison from "./CisComparison";
 
-type PollsResponse = { embargo: boolean; until: string; polls: Poll[] };
+type PollsResponse = { embargo: boolean; until: string; polls: Poll[]; cis: CisStudy | null };
 
 const FALLBACK: Record<string, string> = {
   PP: "#0556a1",
@@ -70,11 +72,14 @@ export default function Polls({ colors, official }: { colors: Record<string, str
       <div className="rounded-xl bg-track px-4 py-6 text-center">
         <p className="text-[15px] font-medium">Los sondeos se publican a las {hora}</p>
         <p className="mx-auto mt-1 max-w-sm text-[13px] text-muted">
-          La ley electoral (LOREG, art. 69.7) prohíbe difundir encuestas hasta el cierre de los colegios. Esta sección se activará sola.
+          La ley electoral (LOREG, art. 69.7) prohíbe difundir encuestas hasta el cierre de los colegios. A esa hora se activará sola, con la estimación del CIS comparada con el escrutinio oficial.
         </p>
       </div>
     );
   }
+
+  const cis = res.cis ? <CisComparison study={res.cis} national={official} /> : null;
+  if (!res.polls.length) return cis ?? <p className="py-8 text-center text-sm text-muted">Todavía no hay sondeos registrados.</p>;
 
   const rows: Row[] = [];
   if (official && official.escrutado > 0) {
@@ -97,9 +102,9 @@ export default function Polls({ colors, official }: { colors: Record<string, str
     });
   }
 
-  if (!rows.length) return <p className="py-8 text-center text-sm text-muted">Todavía no hay sondeos registrados.</p>;
-
   return (
+    <div className="space-y-8">
+    {cis}
     <ul className="space-y-5">
       {rows.map((r) => {
         const known = r.seats.reduce((a, [, v]) => a + mid(v), 0);
@@ -136,5 +141,6 @@ export default function Polls({ colors, official }: { colors: Record<string, str
       })}
       <li className="text-[12px] text-subtle">La línea vertical marca la mayoría absoluta (176). Las encuestas no son resultados.</li>
     </ul>
+    </div>
   );
 }
