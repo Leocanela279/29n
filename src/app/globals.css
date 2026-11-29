@@ -14,6 +14,8 @@
   --seat-empty: #e4e4e7;
   --accent: #0a0a0a;
   --live: #16a34a;
+  --seq-lo: #e3e9f4;
+  --seq-hi: #1d3f8f;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -35,6 +37,8 @@
     --seat-empty: #1f1f22;
     --accent: #ededed;
     --live: #22c55e;
+    --seq-lo: #182032;
+    --seq-hi: #7ea6ff;
     --shadow-card: 0 0 0 1px var(--line);
     color-scheme: dark;
   }

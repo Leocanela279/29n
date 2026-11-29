@@ -4,7 +4,7 @@
  *
  *   /backend-difu/nomenclator/getPartidosColorAgrup          -> catálogo de partidos (siglas, color)
  *   /backend-difu/scope/data/getScopeData/{scope}/1/2/1/1/30 -> escrutinio España + mapa de 52 provincias
- *   /backend-difu/scope/data/getScopeData/{scope}/1/2/0/0    -> avances de participación
+ *   /backend-difu/scope/data/getScopeData/{scope}/1/2/0/1/30 -> avances de participación España + 52 provincias
  *
  * electionCode 2 = Congreso. electoralMoment 0 = día (participación), 1 = noche (escrutinio).
  */
@@ -103,7 +103,7 @@ export async function fetchInterior(demo: boolean): Promise<Omit<ResultsPayload,
   const [catalog, night, day] = await Promise.all([
     getCatalog(),
     getJson(`/backend-difu/scope/data/getScopeData/${SPAIN_SCOPE}/1/${CONGRESO}/1/1/30`),
-    getJson(`/backend-difu/scope/data/getScopeData/${SPAIN_SCOPE}/1/${CONGRESO}/0/0`).catch(() => null),
+    getJson(`/backend-difu/scope/data/getScopeData/${SPAIN_SCOPE}/1/${CONGRESO}/0/1/30`).catch(() => null),
   ]);
 
   const scope = night.scope;
@@ -130,11 +130,24 @@ export async function fetchInterior(demo: boolean): Promise<Omit<ResultsPayload,
     ),
   );
 
-  const avances: TurnoutAdvance[] = ((day?.scope?.avances?.avances as Raw[]) ?? []).map((a) => ({
-    hora: a.hora,
-    participacion: pro(a.participacion),
-    participacionAnt: (a.avancesAnt as Raw[] | undefined)?.length ? pro(a.avancesAnt[0].participacion) : undefined,
-  }));
+  const toAdvances = (raw: Raw): TurnoutAdvance[] =>
+    ((raw?.avances?.avances as Raw[]) ?? []).map((a) => ({
+      hora: a.hora,
+      participacion: pro(a.participacion),
+      participacionAnt: (a.avancesAnt as Raw[] | undefined)?.length ? pro(a.avancesAnt[0].participacion) : undefined,
+    }));
+  const avances = toAdvances(day?.scope);
+
+  // Participación por provincia (avances de las 14:00 y 18:00) y la del 23J al cierre
+  const dayMap = new Map<string, Raw>(((day?.mapa ?? []) as Raw[]).map((m) => [String(m.codigo).padStart(2, "0"), m]));
+  for (const p of provinces) {
+    p.avances = toAdvances(dayMap.get(p.code));
+  }
+  national.avances = avances;
+  if (national.participacionAnt === undefined) national.participacionAnt = pro(antOf(scope)?.participacion) || undefined;
+  mapa.forEach((m, i) => {
+    if (provinces[i].participacionAnt === undefined) provinces[i].participacionAnt = pro(antOf(m)?.participacion) || undefined;
+  });
 
   const colors: Record<string, string> = {};
   for (const p of Object.values(catalog[conv] ?? {})) colors[p.siglas] = p.color;

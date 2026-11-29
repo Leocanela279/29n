@@ -24,6 +24,8 @@ export type ScopeResult = {
   votosNulos: number;
   escanosTotales: number;
   parties: PartyResult[];
+  /** Avances de participación de la jornada (14:00, 18:00) */
+  avances?: TurnoutAdvance[];
 };
 
 export type TurnoutAdvance = {

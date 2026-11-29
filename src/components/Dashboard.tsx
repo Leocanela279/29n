@@ -8,7 +8,9 @@ import Polls from "./Polls";
 import SeatsSummary from "./SeatsSummary";
 import BottomNav from "./BottomNav";
 import PartyBars from "./PartyBars";
-import SpainMap from "./SpainMap";
+import SpainMap, { type MapMode } from "./SpainMap";
+import TurnoutChart from "./TurnoutChart";
+import { currentTurnout } from "@/lib/turnout";
 import EvolutionChart from "./EvolutionChart";
 import { Card, Num, Segmented, Stat } from "./ui";
 
@@ -118,15 +120,12 @@ export default function Dashboard() {
     };
   }, [mode, load]);
 
-  const changeMode = (m: Mode) => {
-    if (m === mode) return;
+  // La demo (?demo=1) queda solo como herramienta de prueba, sin selector visible.
+  const exitDemo = () => {
     setData(null);
     setSelected(null);
     setPact(new Set());
-    const url = new URL(location.href);
-    if (m === "demo") url.searchParams.set("demo", "1");
-    else url.searchParams.delete("demo");
-    history.replaceState(null, "", url);
+    history.replaceState(null, "", location.pathname);
     window.dispatchEvent(new Event(URL_EVENT));
   };
 
@@ -145,6 +144,10 @@ export default function Dashboard() {
   const isLive = mode === "live";
   const waiting = isLive && data && n && n.escrutado === 0;
   const selectedScope = selected ? data?.provinces.find((p) => p.code === selected) : undefined;
+  // Sin escrutinio, el mapa arranca en participación para no verse vacío
+  const [mapModeChoice, setMapModeChoice] = useState<MapMode | null>(null);
+  const mapMode: MapMode = mapModeChoice ?? (n && n.escrutado > 0 ? "winner" : "turnout");
+  const turnoutScope = selectedScope ?? n;
 
   const scrollTo = (id: string) => {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -169,15 +172,11 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
-          <Segmented
-            label="Fuente de datos"
-            value={mode}
-            onChange={changeMode}
-            options={[
-              { value: "live", label: "Directo" },
-              { value: "demo", label: "Demo" },
-            ]}
-          />
+          {!isLive && (
+            <button type="button" className="btn btn-secondary h-9 shrink-0 text-[13px]" onClick={exitDemo}>
+              Salir de la demo
+            </button>
+          )}
         </div>
       </header>
 
@@ -263,7 +262,7 @@ export default function Dashboard() {
 
           {/* Resultados del ámbito seleccionado */}
           <Card
-            className="scroll-mt-20 lg:sticky lg:top-20 lg:col-span-5 lg:row-span-2 lg:self-start"
+            className="scroll-mt-20 lg:col-span-5"
             i={2}
             id="partidos"
             title={
@@ -293,20 +292,35 @@ export default function Dashboard() {
           {/* Mapa */}
           <Card
             id="mapa"
-            title="Ganador por provincia"
+            title={
+              <>
+                <span className="sm:hidden">Mapa</span>
+                <span className="hidden sm:inline">{mapMode === "turnout" ? "Participación por provincia" : "Ganador por provincia"}</span>
+              </>
+            }
             className="scroll-mt-20 lg:col-span-7"
             i={3}
             aside={
-              selected ? (
+              <Segmented
+                label="Qué muestra el mapa"
+                value={mapMode}
+                onChange={setMapModeChoice}
+                options={[
+                  { value: "winner", label: "Ganador" },
+                  { value: "turnout", label: "Participación" },
+                ]}
+              />
+            }
+          >
+            {data ? <SpainMap provinces={data.provinces} selected={selected} onSelect={setSelected} mode={mapMode} /> : <Sk h={280} />}
+            <div className="mt-2 flex min-h-8 items-center justify-between gap-2">
+              <span className="text-[12px] text-subtle">{selected ? "" : "Toca una provincia para ver su detalle"}</span>
+              {selected && (
                 <button type="button" className="btn btn-secondary h-8 px-3 text-[12px]" onClick={() => setSelected(null)}>
                   Ver España
                 </button>
-              ) : (
-                <span className="text-[12px] text-subtle">Toca una provincia</span>
-              )
-            }
-          >
-            {data ? <SpainMap provinces={data.provinces} selected={selected} onSelect={setSelected} /> : <Sk h={280} />}
+              )}
+            </div>
 
             {/* Móvil: resumen de la provincia tocada justo debajo del mapa */}
             {selectedScope && (
@@ -317,7 +331,9 @@ export default function Dashboard() {
                     {selectedScope.escanosTotales} esc. · {fmtPct(selectedScope.escrutado)} escrutado
                   </span>
                 </div>
-                {selectedScope.parties.some((p) => p.votos > 0) ? (
+                {mapMode === "turnout" ? (
+                  <TurnoutLine scope={selectedScope} />
+                ) : selectedScope.parties.some((p) => p.votos > 0) ? (
                   <ul className="mt-2 grid grid-cols-2 gap-1.5">
                     {selectedScope.parties
                       .filter((p) => p.votos > 0)
@@ -335,11 +351,29 @@ export default function Dashboard() {
                 ) : (
                   <p className="mt-1 text-[13px] text-muted">Aún no hay votos escrutados.</p>
                 )}
-                <button type="button" className="btn btn-secondary mt-2.5 h-10 w-full text-[13px]" onClick={() => scrollTo("partidos")}>
-                  Ver todos los resultados
+                <button
+                  type="button"
+                  className="btn btn-secondary mt-2.5 h-10 w-full text-[13px]"
+                  onClick={() => scrollTo(mapMode === "turnout" ? "participacion" : "partidos")}
+                >
+                  {mapMode === "turnout" ? "Ver evolución de la participación" : "Ver todos los resultados"}
                 </button>
               </div>
             )}
+          </Card>
+
+          {/* Participación */}
+          <Card
+            id="participacion"
+            title={
+              <span>
+                Participación{turnoutScope && selectedScope ? <span className="text-fg"> · {selectedScope.name}</span> : null}
+              </span>
+            }
+            className="scroll-mt-20 lg:col-span-5"
+            i={4}
+          >
+            {turnoutScope ? <TurnoutChart key={turnoutScope.code} scope={turnoutScope} /> : <Sk h={240} />}
           </Card>
 
           {/* Evolución */}
@@ -347,7 +381,7 @@ export default function Dashboard() {
             id="evolucion"
             title="Evolución del escrutinio"
             className="scroll-mt-20 lg:col-span-7"
-            i={4}
+            i={5}
             aside={
               <Segmented
                 label="Métrica"
@@ -365,7 +399,7 @@ export default function Dashboard() {
           </Card>
 
           {/* Sondeos */}
-          <Card id="sondeos" title="Sondeos y encuestas" className="scroll-mt-20 lg:col-span-5" i={5}>
+          <Card id="sondeos" title="Sondeos y encuestas" className="scroll-mt-20 lg:col-span-5" i={6}>
             <Polls colors={data?.colors ?? {}} official={data?.mode === "live" ? n : undefined} />
           </Card>
         </div>
@@ -380,6 +414,7 @@ export default function Dashboard() {
         items={[
           { id: "resumen", label: "Resumen" },
           { id: "mapa", label: "Mapa" },
+          { id: "participacion", label: "Participación" },
           { id: "evolucion", label: "Evolución" },
           { id: "sondeos", label: "Sondeos" },
         ]}
@@ -401,6 +436,22 @@ function LiveAgo({ since }: { since?: string }) {
   if (now === null) return <>En directo</>;
   const s = Math.max(0, Math.round((now - Date.parse(since)) / 1000));
   return <span className="tabular-nums">En directo · hace {s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`}</span>;
+}
+
+function TurnoutLine({ scope }: { scope: import("@/lib/types").ScopeResult }) {
+  const t = currentTurnout(scope);
+  if (!t) return <p className="mt-1 text-[13px] text-muted">Sin datos de participación.</p>;
+  const d = t.ant !== undefined ? t.value - t.ant : null;
+  return (
+    <div className="mt-2 flex items-baseline gap-2">
+      <span className="text-[22px] font-semibold tabular-nums">{fmtPct(t.value)}</span>
+      <span className="text-[12px] text-muted">
+        {t.label === "Escrutinio" ? "escrutinio" : `a las ${t.label}`}
+        {t.ant !== undefined && ` · 23J ${fmtPct(t.ant)}`}
+        {d !== null && ` · ${d >= 0 ? "+" : ""}${d.toLocaleString("es-ES", { maximumFractionDigits: 1 })} pts`}
+      </span>
+    </div>
+  );
 }
 
 function Sk({ w, h = 28 }: { w?: number; h?: number }) {
